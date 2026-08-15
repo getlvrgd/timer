@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>/* stamp the saved theme before first paint */
+(()=>{const t=localStorage.getItem('timer.theme');if(t&&t!=='system')document.documentElement.setAttribute('data-theme',t)})();</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+ * Tokens lifted from the LVRGD hub / leverage dashboard so this sits in the same
+ * family. Dark is a chosen set of steps, not an inversion. The toggle stamps
+ * data-theme on <html>; every token is written so that choice beats the OS
+ * preference in both directions.
+ */
+:root{
+  --font:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --tracking:-0.08em;          /* the -8 */
+
+  --brand:#2563eb;
+  --brand-neon:#3b82f6;
+  --brand-glow:rgba(59,130,246,.35);
+  --danger:#e5484d;
+
+  --radius:20px;
+  --radius-sm:14px;
+  --radius-xs:10px;
+
+  --bg:#f7f7f5;
+  --panel:#fcfcfb;
+  --panel-solid:#ffffff;
+  --panel-border:#e5e4e0;
+  --panel-border-hover:#d3d2cc;
+  --chip:rgba(11,11,11,.045);
+  --chip-hover:rgba(11,11,11,.08);
+  --text:#0b0b0b;
+  --text-dim:#52514e;
+  --text-faint:#83827c;
+  --input-bg:#ffffff;
+  --input-border:#d3d2cc;
+  --track:rgba(11,11,11,.07);
+  --shadow:0 1px 3px rgba(20,20,18,.05), 0 12px 26px -14px rgba(20,20,18,.14);
+}
+@media (prefers-color-scheme:dark){
+  :root:where(:not([data-theme="light"])){
+    --bg:#121211;
+    --panel:#1a1a19; --panel-solid:#1f1f1e;
+    --panel-border:#2e2e2b; --panel-border-hover:#46453f;
+    --chip:rgba(255,255,255,.06); --chip-hover:rgba(255,255,255,.11);
+    --text:#ffffff; --text-dim:#c3c2b7; --text-faint:#8e8d84;
+    --input-bg:rgba(255,255,255,.03); --input-border:#46453f;
+    --track:rgba(255,255,255,.09);
+    --brand-neon:#5b9bf5; --brand-glow:rgba(91,155,245,.40);
+    --danger:#e66767;
+    --shadow:0 2px 6px rgba(0,0,0,.35), 0 18px 40px -22px rgba(0,0,0,.7);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121211;
+  --panel:#1a1a19; --panel-solid:#1f1f1e;
+  --panel-border:#2e2e2b; --panel-border-hover:#46453f;
+  --chip:rgba(255,255,255,.06); --chip-hover:rgba(255,255,255,.11);
+  --text:#ffffff; --text-dim:#c3c2b7; --text-faint:#8e8d84;
+  --input-bg:rgba(255,255,255,.03); --input-border:#46453f;
+  --track:rgba(255,255,255,.09);
+  --brand-neon:#5b9bf5; --brand-glow:rgba(91,155,245,.40);
+  --danger:#e66767;
+  --shadow:0 2px 6px rgba(0,0,0,.35), 0 18px 40px -22px rgba(0,0,0,.7);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--font);
+  background:var(--bg);
+  color:var(--text);
+  letter-spacing:-0.011em;
+  -webkit-font-smoothing:antialiased;
+  display:grid;
+  place-items:center;
+  padding:18px;
+}
+
+.app{
+  position:relative;
+  width:min(340px,100%);
+  background:var(--panel);
+  border:1px solid var(--panel-border);
+  border-radius:var(--radius);
+  box-shadow:var(--shadow);
+  padding:26px 22px 20px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:20px;
+  transition:border-color .2s ease;
+}
+
+/* Corner tools */
+.tools{position:absolute; top:12px; right:12px; display:flex; gap:1px}
+.iconbtn{
+  width:28px; height:28px;
+  display:grid; place-items:center;
+  border:0; border-radius:999px;
+  background:transparent; color:var(--text-faint);
+  cursor:pointer; transition:background .15s, color .15s;
+}
+.iconbtn:hover{background:var(--chip); color:var(--text-dim)}
+.iconbtn svg{width:15px;height:15px;display:none}
+:root[data-theme="light"] .theme .i-sun,
+:root[data-theme="dark"]  .theme .i-moon,
+:root:not([data-theme]) .theme .i-auto{display:block}
+
+/* Wake lock: lit while the screen is being held awake */
+.wake .i-bolt{display:block}
+.wake[data-wake="on"]{color:var(--brand-neon)}
+.wake[data-wake="on"] .i-bolt{fill:currentColor}
+.wake[data-wake="unsupported"]{opacity:.35; cursor:default}
+.wake[data-wake="unsupported"]:hover{background:transparent; color:var(--text-faint)}
+
+/* Ring */
+.dial{position:relative; width:var(--ring,232px); aspect-ratio:1}
+.dial svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
+.dial .track{fill:none;stroke:var(--track);stroke-width:7}
+.dial .prog{
+  fill:none; stroke:var(--brand-neon); stroke-width:7; stroke-linecap:round;
+  filter:drop-shadow(0 0 6px var(--brand-glow));
+  transition:stroke .25s ease;
+}
+.readout{
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+}
+.digits{
+  font-size:clamp(40px,17vmin,58px);
+  font-weight:600;
+  letter-spacing:var(--tracking);
+  font-variant-numeric:tabular-nums;
+  font-feature-settings:"tnum" 1;
+  line-height:1;
+  padding-right:.06em;  /* optical: tight tracking pulls the last glyph left */
+}
+.label{
+  font-size:11px; font-weight:500; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--text-faint);
+  min-height:13px;
+}
+
+/* Controls */
+.row{display:flex; gap:8px; width:100%}
+.btn{
+  flex:1;
+  font:inherit; font-size:13px; font-weight:500; letter-spacing:-0.01em;
+  padding:9px 10px;
+  border-radius:var(--radius-xs);
+  border:1px solid var(--panel-border);
+  background:var(--panel-solid); color:var(--text);
+  cursor:pointer;
+  transition:background .15s, border-color .15s, opacity .15s;
+}
+.btn:hover{border-color:var(--panel-border-hover); background:var(--chip)}
+.btn:active{transform:translateY(.5px)}
+.btn.primary{background:var(--brand); border-color:var(--brand); color:#fff}
+.btn.primary:hover{background:var(--brand-neon); border-color:var(--brand-neon)}
+.btn:disabled{opacity:.4; cursor:default}
+.btn:disabled:hover{background:var(--panel-solid); border-color:var(--panel-border)}
+
+/* Custom entry */
+.entry{display:flex; gap:8px; width:100%}
+.entry input{
+  flex:1; min-width:0;
+  font:inherit; font-size:13px; letter-spacing:-0.01em;
+  padding:9px 11px;
+  border-radius:var(--radius-xs);
+  border:1px solid var(--input-border);
+  background:var(--input-bg); color:var(--text);
+  outline:none;
+  transition:border-color .15s, box-shadow .15s;
+}
+.entry input::placeholder{color:var(--text-faint)}
+.entry input:focus{border-color:var(--brand-neon); box-shadow:0 0 0 3px var(--brand-glow)}
+.entry input.bad{border-color:var(--danger); box-shadow:0 0 0 3px rgba(229,72,77,.22)}
+.entry .btn{flex:0 0 auto; padding:9px 14px}
+
+/* Presets */
+.presets{display:flex; gap:6px; width:100%}
+.chip{
+  flex:1;
+  font:inherit; font-size:12px; font-weight:500; letter-spacing:-0.01em;
+  padding:7px 0;
+  border:0; border-radius:var(--radius-xs);
+  background:var(--chip); color:var(--text-dim);
+  cursor:pointer; transition:background .15s, color .15s;
+}
+.chip:hover{background:var(--chip-hover); color:var(--text)}
+.chip[aria-pressed="true"]{background:var(--brand-glow); color:var(--text)}
+
+.hint{font-size:11px; color:var(--text-faint); letter-spacing:-0.005em; text-align:center; margin-top:-8px}
+
+/* Alarm */
+body.alarm .app{border-color:var(--danger); animation:cardPulse 1s ease-in-out infinite}
+body.alarm .dial .prog{stroke:var(--danger); filter:drop-shadow(0 0 10px rgba(229,72,77,.5))}
+body.alarm .digits{color:var(--danger); animation:blink 1s steps(1,end) infinite}
+body.alarm .label{color:var(--danger)}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:.25}}
+@keyframes cardPulse{0%,100%{box-shadow:var(--shadow)}50%{box-shadow:var(--shadow),0 0 0 4px rgba(229,72,77,.16)}}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+
+<main class="app">
+  <div class="tools">
+    <button class="iconbtn wake" id="wake" title="Keep screen awake" aria-label="Keep screen awake" aria-pressed="true">
+      <svg class="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 2 4.5 13.2h6L11 22l8.5-11.2h-6z"/></svg>
+    </button>
+    <button class="iconbtn theme" id="theme" title="Theme: system" aria-label="Switch theme">
+      <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="i-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>
+    </button>
+  </div>
+
+  <div class="dial">
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <circle class="track" cx="100" cy="100" r="90"/>
+      <circle class="prog" id="prog" cx="100" cy="100" r="90"/>
+    </svg>
+    <div class="readout">
+      <div class="digits" id="digits" role="timer" aria-live="off">25:00</div>
+      <div class="label" id="label"></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <button class="btn primary" id="start">Start</button>
+    <button class="btn" id="stop">Stop</button>
+    <button class="btn" id="reset">Reset</button>
+  </div>
+
+  <form class="entry" id="entry">
+    <input id="custom" type="text" inputmode="text" placeholder="25:00" autocomplete="off" spellcheck="false" aria-label="Custom time">
+    <button class="btn" type="submit">Set</button>
+  </form>
+  <p class="hint">45 &middot; 1:30 &middot; 1h30m &middot; @3:45pm</p>
+
+  <div class="presets" id="presets">
+    <button class="chip" data-min="15">15m</button>
+    <button class="chip" data-min="30">30m</button>
+    <button class="chip" data-min="45">45m</button>
+    <button class="chip" data-min="60">1h</button>
+    <button class="chip" data-min="120">2h</button>
+  </div>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const progEl = $('prog'), digitsEl = $('digits'), labelEl = $('label');
+  const startBtn = $('start'), stopBtn = $('stop'), resetBtn = $('reset');
+  const customEl = $('custom'), entryEl = $('entry'), presetsEl = $('presets');
+  const themeBtn = $('theme'), wakeBtn = $('wake');
+  const C = 2 * Math.PI * 90;
+  progEl.style.strokeDasharray = C;
+
+  const DEFAULT = 25 * 60 * 1000;
+  let duration = Number(localStorage.getItem('timer.duration')) || DEFAULT;
+  let remaining = duration;   // ms left when not running
+  let endAt = 0;              // wall-clock deadline while running
+  let running = false;
+  let alarm = false;
+
+  /* ---------- theme: light -> dark -> system ---------- */
+  const applyTheme = t => {
+    if (t === 'system') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', t);
+    themeBtn.title = 'Theme: ' + t;
+    localStorage.setItem('timer.theme', t);
+  };
+  applyTheme(localStorage.getItem('timer.theme') || 'system');
+  themeBtn.addEventListener('click', () => {
+    const now = document.documentElement.getAttribute('data-theme') || 'system';
+    applyTheme({ light: 'dark', dark: 'system', system: 'light' }[now]);
+  });
+
+  /* ----------------------------------------------------------------
+   * Keep the screen awake (iPadOS/iOS 16.4+, Chrome, Edge).
+   *
+   * The OS drops the lock whenever the tab is hidden or the device locks,
+   * so it has to be re-taken on every return to visibility rather than
+   * requested once. Some Safari builds only grant it off a user gesture,
+   * hence the retry on first interaction.
+   * ---------------------------------------------------------------- */
+  const wake = (() => {
+    const supported = 'wakeLock' in navigator;
+    let want = localStorage.getItem('timer.wake') !== 'off';
+    let lock = null;
+
+    const paint = () => {
+      wakeBtn.dataset.wake = !supported ? 'unsupported' : lock ? 'on' : 'off';
+      wakeBtn.setAttribute('aria-pressed', String(want && supported));
+      wakeBtn.title = !supported ? 'This browser can’t keep the screen awake'
+        : want ? (lock ? 'Screen stays awake — click to allow sleep' : 'Keeping awake (re-acquiring…)')
+        : 'Screen can sleep — click to keep it awake';
+    };
+
+    async function acquire() {
+      if (!supported || !want || lock || document.hidden) return;
+      try {
+        lock = await navigator.wakeLock.request('screen');
+        // Fires when the OS revokes it (tab hidden, device locked).
+        lock.addEventListener('release', () => { lock = null; paint(); });
+      } catch { lock = null; }
+      paint();
+    }
+    async function release() {
+      if (lock) { try { await lock.release(); } catch {} lock = null; }
+      paint();
+    }
+
+    wakeBtn.addEventListener('click', () => {
+      if (!supported) return;
+      want = !want;
+      localStorage.setItem('timer.wake', want ? 'on' : 'off');
+      want ? acquire() : release();
+      paint();
+    });
+
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) acquire(); });
+    window.addEventListener('focus', acquire);
+    window.addEventListener('pageshow', acquire);
+    // Safari may refuse until it has seen a gesture; take the first one.
+    ['pointerdown', 'keydown'].forEach(e =>
+      document.addEventListener(e, acquire, { once: false, passive: true }));
+
+    paint();
+    acquire();
+    return { acquire };
+  })();
+
+  /* ---------- formatting ---------- */
+  const fmt = ms => {
+    const t = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+    const p = n => String(n).padStart(2, '0');
+    return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+  };
+
+  /* ---------- parsing: duration, or @clock-time ---------- */
+  function parse(raw) {
+    let s = raw.trim().toLowerCase();
+    if (!s) return null;
+
+    // Absolute clock time: "@3:45pm", "until 15:30", "3:45pm"
+    const clock = s.replace(/^(@|until\s+)/, '');
+    const cm = clock.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/) ||
+               (s !== clock && clock.match(/^(\d{1,2}):(\d{2})$/));
+    if (cm) {
+      let h = +cm[1], min = +(cm[2] || 0), mer = cm[3];
+      if (mer === 'pm' && h !== 12) h += 12;
+      if (mer === 'am' && h === 12) h = 0;
+      if (h > 23 || min > 59) return null;
+      const t = new Date();
+      t.setHours(h, min, 0, 0);
+      if (t <= new Date()) t.setDate(t.getDate() + 1); // next occurrence
+      return t - Date.now();
+    }
+
+    // Unit form: "1h30m", "90m", "45s", "1h 30m 10s"
+    if (/[hms]/.test(s)) {
+      const re = /(\d+(?:\.\d+)?)\s*([hms])/g;
+      let ms = 0, hit = false, m;
+      while ((m = re.exec(s))) { hit = true; ms += +m[1] * { h: 3600e3, m: 60e3, s: 1e3 }[m[2]]; }
+      return hit && ms > 0 ? ms : null;
+    }
+
+    // Colon form: mm:ss or h:mm:ss
+    if (s.includes(':')) {
+      const p = s.split(':').map(Number);
+      if (p.some(n => !Number.isFinite(n) || n < 0)) return null;
+      const ms = p.length === 3 ? (p[0] * 3600 + p[1] * 60 + p[2]) * 1000
+               : p.length === 2 ? (p[0] * 60 + p[1]) * 1000 : null;
+      return ms && ms > 0 ? ms : null;
+    }
+
+    // Bare number = minutes
+    const n = Number(s);
+    return Number.isFinite(n) && n > 0 ? n * 60e3 : null;
+  }
+
+  /* ---------- alarm ---------- */
+  let audio = null, beeper = null;
+  const beep = () => {
+    if (!audio) return;
+    [0, .22, .44].forEach(off => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      const t = audio.currentTime + off;
+      o.type = 'sine'; o.frequency.setValueAtTime(880, t);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(.22, t + .01);
+      g.gain.exponentialRampToValueAtTime(.0001, t + .16);
+      o.connect(g).connect(audio.destination);
+      o.start(t); o.stop(t + .18);
+    });
+  };
+  const fire = () => {
+    alarm = true; running = false; remaining = 0;
+    document.body.classList.add('alarm');
+    beep(); beeper = setInterval(beep, 1800);
+    render();
+  };
+  const clearAlarm = () => {
+    if (!alarm) return;
+    alarm = false;
+    clearInterval(beeper); beeper = null;
+    document.body.classList.remove('alarm');
+  };
+
+  /* ---------- render ---------- */
+  function render() {
+    const left = running ? Math.max(0, endAt - Date.now()) : remaining;
+    const frac = duration > 0 ? Math.max(0, Math.min(1, left / duration)) : 0;
+    digitsEl.textContent = alarm ? '00:00' : fmt(left);
+    progEl.style.strokeDashoffset = C * (1 - (alarm ? 1 : frac));
+    labelEl.textContent = alarm ? "Time's up" : running ? 'Running' : left < duration ? 'Paused' : '';
+    startBtn.textContent = alarm ? 'Dismiss' : running ? 'Pause' : left < duration ? 'Resume' : 'Start';
+    stopBtn.disabled = !running && left === duration && !alarm;
+    document.title = alarm ? "Time's up" : running ? fmt(left) + ' — Timer' : 'Timer';
+    [...presetsEl.children].forEach(c =>
+      c.setAttribute('aria-pressed', String(+c.dataset.min * 60e3 === duration)));
+  }
+
+  let raf = 0;
+  function loop() {
+    if (!running) return;
+    if (Date.now() >= endAt) { cancelAnimationFrame(raf); fire(); return; }
+    render();
+    raf = requestAnimationFrame(loop);
+  }
+
+  /* ---------- actions ---------- */
+  function start() {
+    if (alarm) { clearAlarm(); remaining = duration; render(); return; }   // Dismiss
+    if (running) { remaining = Math.max(0, endAt - Date.now()); running = false; cancelAnimationFrame(raf); render(); return; }
+    if (remaining <= 0) remaining = duration;
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    wake.acquire();
+    endAt = Date.now() + remaining;
+    running = true;
+    render();
+    raf = requestAnimationFrame(loop);
+  }
+  function stop() {                       // halt, keep the time on screen
+    clearAlarm();
+    if (running) { remaining = Math.max(0, endAt - Date.now()); running = false; cancelAnimationFrame(raf); }
+    render();
+  }
+  function reset() {                      // back to the full set duration
+    clearAlarm();
+    running = false; cancelAnimationFrame(raf);
+    remaining = duration;
+    render();
+  }
+  function setDuration(ms) {
+    duration = ms;
+    localStorage.setItem('timer.duration', ms);
+    reset();
+  }
+
+  startBtn.addEventListener('click', start);
+  stopBtn.addEventListener('click', stop);
+  resetBtn.addEventListener('click', reset);
+
+  presetsEl.addEventListener('click', e => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    customEl.value = '';
+    setDuration(+chip.dataset.min * 60e3);
+  });
+
+  entryEl.addEventListener('submit', e => {
+    e.preventDefault();
+    const ms = parse(customEl.value);
+    if (!ms) { customEl.classList.add('bad'); customEl.select(); return; }
+    customEl.classList.remove('bad');
+    setDuration(ms);
+    customEl.blur();
+  });
+  customEl.addEventListener('input', () => customEl.classList.remove('bad'));
+
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey) return;
+    if (e.code === 'Space') { e.preventDefault(); start(); }
+    else if (e.key.toLowerCase() === 'r') reset();
+    else if (e.key.toLowerCase() === 's') stop();
+  });
+
+  // Wall-clock based, so backgrounded tabs stay accurate on return.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && running) { if (Date.now() >= endAt) fire(); else render(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
